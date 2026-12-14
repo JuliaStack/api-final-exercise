@@ -27,10 +27,11 @@ npx tsc --noEmit                                    # type-check (src + tests)
 ```
 
 Notes:
+
 - `src/generated/prisma/` is generated and committed; `postinstall`/`build` regenerate it. Don't hand-edit.
 - Playwright's default `BASE_URL` is a **remote** training server (`http://104.168.59.50/training-api/`), not localhost. To test a local server: `BASE_URL=http://localhost:3000/ npm test`. Keep the trailing slash; request paths in controllers have no leading slash.
 - Tests need `.env` values beyond the app's: `BASE_URL`, `DEFAULT_USER_PASSWORD`, `ADMIN_EMAIL` (see `.env.example`). The admin account's password is `DEFAULT_USER_PASSWORD`.
-- `tests/dojo-courses/global-setup.ts` runs once before any test: it does a `GET api/courses` smoke check (so an unreachable `BASE_URL` fails the whole run immediately), then gets the admin access token and writes it to `.auth/admin-token.json` (gitignored; path in `adminTokenFile`, `tests/app/utils.ts`). The `adminToken` fixture reads that file instead of requesting a token per test; the token lives 15 minutes, so if the file is missing or the token has expired (e.g. the IDE skipped global setup) the fixture requests a new one and writes it back to the file. `userToken` is still requested per test for a fresh `registeredUser`.
+- `tests/dojo-courses/global-setup.ts` runs once before any test: it does a `GET api/courses` smoke check (so an unreachable `BASE_URL` fails the whole run immediately); it does not touch tokens. The admin token is shared by all tests: the `adminToken` fixture calls `AuthHelper.getToken()` (`tests/app/helpers/auth-helper.ts`), which caches the token with its `baseURL` in `.auth/token-<email>.json` (gitignored) and requests a new one only when the file is missing, the token has expired (it lives 15 minutes) or it was cached for another `baseURL` (another server rejects it: different `JWT_SECRET`). At the start of a run several workers may each request one; that is harmless. `userToken` is still requested per test for a fresh `registeredUser`.
 - `npm run lint` uses `eslint.config.mjs`: Next's configs for the whole repo, plus `eslint-plugin-playwright` (recommended) for `tests/**`. In tests, React's `rules-of-hooks` (false positives on fixture `use`) and `playwright/consistent-spacing-between-blocks` are off; `scratch/` and `src/generated/` are ignored.
 
 ## Test suite architecture (`tests/`)
@@ -41,11 +42,13 @@ Layered; each layer only depends on the ones below it:
 - `app/test-data/` — data builders (`buildUserData`, `buildTokenRequestData`, faker-based) and arrays of negative cases (`invalid-*-data.ts`, each with an `id` like `API-002`, a `title`, input, and expected result).
 - `app/controllers/` — thin wrappers over `APIRequestContext` extending `BaseController`. They make the HTTP call and return the raw response; **no assertions**.
 - `app/api-client.ts` — `ApiClient`, the single entry point to the API: one field per controller (`users`, `courses`, `categories`, `purchases`, `tags`, `posts`, `promoCodes`, `learningPaths`, `youtubeVideos`), all on one request context. A new controller becomes a field here, not a new fixture.
+- `app/helpers/` — classes that work on top of controllers, e.g. `AuthHelper` (gets a user's access token and caches it in a file).
 - `app/json-schemas/` — Zod schemas for response bodies; specs assert with `schema.safeParse(json)` and `expect(result.error?.issues ?? []).toEqual([])`.
 - `fixtures.ts` — the single `test`/`expect` export; specs must import from here, not `@playwright/test`. Fixture chain: `api` → `apiClient` → `registeredUser` → `userToken`; plus `adminToken`, and `tokenFor(caller)` for the access-control caller arrays (registers a user only for `"regularUser"`).
 - `dojo-courses/<domain>/*.spec.ts` — the specs, grouped by domain: `auth/`, `users/`, `courses/` (`global-setup.ts` stays in the root of `dojo-courses/`).
 
 Key convention: two API clients exist on purpose.
+
 - `apiClient` uses the `api` context with `failOnStatusCode: true`, so it **throws on non-2xx**. Use it for Arrange steps and happy paths (`apiClient.courses.createCourse(...)`).
 - `rawApiClient` uses Playwright's default `request`, which does not throw. Use it for the request under test in negative scenarios (4xx assertions; `rawApiClient.courses.getCourse(...)`).
 
@@ -57,12 +60,12 @@ When adding a test, open the corresponding route in `src/app/api/...` first to s
 
 ## Test-writing skills (`.claude/skills/`)
 
-`plan-endpoint-tests` → `create-api-tests` → `review-api-tests`, chained by `orchestrate-api-tests` (runs each as a subagent and keeps resumable state). They hand work over through files in a gitignored per-endpoint folder `docs/<slug>/` (`<method>-<resource-path>`, e.g. `docs/post-courses-purchase/`) holding `plan.md`, `review.md` and `pipeline.md`. `create-api-tests` holds the test-writing rules; none of the skills commit.
+`plan-api-tests` → `create-api-tests` → `review-api-tests`, chained by `orchestrate-api-tests` (runs each as a subagent and keeps resumable state). They hand work over through files in a gitignored per-endpoint folder `docs/<slug>/` (`<method>-<resource-path>`, e.g. `docs/post-courses-purchase/`) holding `plan.md`, `review.md` and `pipeline.md`. `create-api-tests` holds the test-writing rules; none of the skills commit.
 
 ## API architecture (`src/`)
 
 - **Routes**: one `route.ts` per resource under `src/app/api/**` (Next App Router handlers). Domains: auth/oauth, admin (users, promo codes), courses (+ chapters, attachments, publish, purchase, validate-promo), categories, tags, posts, youtube-videos, progress, purchases, learning-paths, uploads.
-- **Auth is two-stage**: `src/proxy.ts` (Next 16's replacement for `middleware.ts`, matcher `/api/:path*`) only checks that a `Bearer` header is *present* and whitelists public routes (`/api/auth/*`, `/api/oauth/token`, `/api/docs*`, `/api/uploads*`, and GET-only for courses/categories/tags/posts/youtube-videos). Actual token verification and role checks happen inside each handler via `requireAuth` / `requireAdmin` from `src/lib/auth.ts`, which throw `AuthError` (401/403); handlers convert it with `errorResponse` from `src/lib/errors.ts`. A new public endpoint must be added to the whitelist in `proxy.ts`.
+- **Auth is two-stage**: `src/proxy.ts` (Next 16's replacement for `middleware.ts`, matcher `/api/:path*`) only checks that a `Bearer` header is _present_ and whitelists public routes (`/api/auth/*`, `/api/oauth/token`, `/api/docs*`, `/api/uploads*`, and GET-only for courses/categories/tags/posts/youtube-videos). Actual token verification and role checks happen inside each handler via `requireAuth` / `requireAdmin` from `src/lib/auth.ts`, which throw `AuthError` (401/403); handlers convert it with `errorResponse` from `src/lib/errors.ts`. A new public endpoint must be added to the whitelist in `proxy.ts`.
 - **Tokens**: `src/lib/jwt.ts` — HS256 access tokens (15 min, issuer `dojo-api`, payload `sub/role/scopes/type` where `type` is `user` or `client`), opaque UUID refresh tokens stored in DB. Grants supported at `/api/oauth/token`: password, refresh_token, client_credentials.
 - **DB**: `src/lib/prisma.ts` lazily creates a singleton `PrismaClient` behind a `Proxy` (so importing it doesn't require `DATABASE_URL` at build time) and rewrites `mysql://` to `mariadb://` for the `@prisma/adapter-mariadb` driver. Schema in `prisma/schema.prisma`; generated client imports come from `@/generated/prisma/client` (alias `@/*` → `src/*`).
 - **Validation**: Zod schemas in `src/lib/validations/`; some handlers (e.g. `admin/users/[userId]`) instead whitelist fields by hand.

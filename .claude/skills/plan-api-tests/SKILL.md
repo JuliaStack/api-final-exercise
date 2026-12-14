@@ -1,5 +1,5 @@
 ---
-name: plan-endpoint-tests
+name: plan-api-tests
 description: Use when the user hands over an endpoint of the Dojo API (e.g. "POST /api/courses/{id}/purchase", a route file, or a resource name) and wants it analyzed before any test is written. Reads the route code and produces a markdown test plan in `docs/<slug>/plan.md` (capabilities, limitations, and a short prioritized list of scenarios, each tied to a business risk) that the `create-api-tests` skill can consume. Triggers on "analyze {endpoint}", "what should we test for {route}", "plan tests for {endpoint}", "make a test plan", "проаналізуй ендпоінт", "який план тестів на {ендпоінт}", "склади список тестів". Writes no test code.
 model: opus
 effort: high
@@ -69,7 +69,7 @@ Save to `docs/<slug>/plan.md`, where `<slug>` is `<method>-<resource-path>`, keb
 
 Use exactly this structure, so the consuming skill can parse it. Keep it terse: tables and one-liners, no prose essays.
 
-````markdown
+```markdown
 ---
 endpoint: POST /api/courses/{courseId}/purchase
 route: src/app/api/courses/[courseId]/purchase/route.ts
@@ -99,16 +99,16 @@ Plus a short bullet list of things it silently ignores or doesn't check.
 
 ## Scenarios
 
-| ID  | Title | Technique | Priority | Business risk it catches | Expected result |
-| --- | ----- | --------- | -------- | ------------------------ | --------------- |
-| S1  | ...   | ...       | main flow / access / business rule | ... | status + body/state check (name the follow-up GET if state must persist) |
+| ID  | Title | Technique | Priority                           | Business risk it catches | Expected result                                                          |
+| --- | ----- | --------- | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| S1  | ...   | ...       | main flow / access / business rule | ...                      | status + body/state check (name the follow-up GET if state must persist) |
 
 If a decision table is used, put it here under the scenarios.
 
 ## Reuse and gaps (per layer)
 
-| Layer | Reuse | Add |
-| ----- | ----- | --- |
+| Layer                                                          | Reuse          | Add             |
+| -------------------------------------------------------------- | -------------- | --------------- |
 | types / test-data / controller / schema / fixtures / spec file | existing names | what is missing |
 
 ## Not planned (deliberately)
@@ -122,7 +122,7 @@ If a decision table is used, put it here under the scenarios.
 ## Open questions
 
 - Code vs `openapi.json` discrepancies and suspicious behavior, each with the evidence. Empty if none.
-````
+```
 
 ### 7. Reply to the user
 

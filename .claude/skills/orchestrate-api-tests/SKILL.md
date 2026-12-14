@@ -1,6 +1,6 @@
 ---
 name: orchestrate-api-tests
-description: Use when the user hands over an endpoint of the Dojo API (e.g. "POST /api/courses/{id}/purchase", a route file, or a resource name) and wants the whole test development done end to end, or wants to resume an interrupted run. Decides whether a test plan is needed, then runs `plan-endpoint-tests` (if needed) → `create-api-tests` → `review-api-tests` (+ up to 2 automatic fix rounds) as subagents, reports after each stage, and keeps a resumable state file `docs/<slug>/pipeline.md`. Triggers on "orchestrate tests for {endpoint}", "full pipeline for {endpoint}", "take {endpoint} from plan to review", "resume the test pipeline", "/orchestrate-api-tests resume", "проведи ендпоінт через увесь цикл", "зроби тести під ключ", "продовж пайплайн". Never commits.
+description: Use when the user hands over an endpoint of the Dojo API (e.g. "POST /api/courses/{id}/purchase", a route file, or a resource name) and wants the whole test development done end to end, or wants to resume an interrupted run. Decides whether a test plan is needed, then runs `plan-api-tests` (if needed) → `create-api-tests` → `review-api-tests` (+ up to 2 automatic fix rounds) as subagents, reports after each stage, and keeps a resumable state file `docs/<slug>/pipeline.md`. Triggers on "orchestrate tests for {endpoint}", "full pipeline for {endpoint}", "take {endpoint} from plan to review", "resume the test pipeline", "/orchestrate-api-tests resume", "проведи ендпоінт через увесь цикл", "зроби тести під ключ", "продовж пайплайн". Never commits.
 model: sonnet
 effort: high
 ---
@@ -13,12 +13,12 @@ One pipeline is for **one method of one route**.
 
 ## Stages
 
-| Stage           | Skill                         | Agent `model` | Agent `effort` | Input                                          | Output (artifact)                         |
-| --------------- | ----------------------------- | ------------- | -------------- | ---------------------------------------------- | ----------------------------------------- |
-| plan (optional) | `plan-endpoint-tests`         | `opus`        | `high`         | endpoint + route file                          | `docs/<slug>/plan.md`                     |
-| create          | `create-api-tests`            | `sonnet`      | `high`         | plan file, or the endpoint if there is no plan | changed files under `tests/`              |
-| review          | `review-api-tests`            | `sonnet`      | `high`         | the files create changed + plan file (if any)  | verdict (+ `docs/<slug>/review.md`)     |
-| fix-1, fix-2    | `create-api-tests` (fix mode) | `sonnet`      | `high`         | review file                                    | changed files under `tests/`              |
+| Stage           | Skill                         | Agent `model` | Agent `effort` | Input                                          | Output (artifact)                   |
+| --------------- | ----------------------------- | ------------- | -------------- | ---------------------------------------------- | ----------------------------------- |
+| plan (optional) | `plan-api-tests`              | `opus`        | `high`         | endpoint + route file                          | `docs/<slug>/plan.md`               |
+| create          | `create-api-tests`            | `sonnet`      | `high`         | plan file, or the endpoint if there is no plan | changed files under `tests/`        |
+| review          | `review-api-tests`            | `sonnet`      | `high`         | the files create changed + plan file (if any)  | verdict (+ `docs/<slug>/review.md`) |
+| fix-1, fix-2    | `create-api-tests` (fix mode) | `sonnet`      | `high`         | review file                                    | changed files under `tests/`        |
 
 The model and effort per stage are fixed by the user. Always pass them to the Agent tool, even when resuming.
 
