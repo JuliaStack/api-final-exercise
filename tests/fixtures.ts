@@ -1,7 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { test as base, expect, APIRequestContext } from "@playwright/test";
 import { ApiClient } from "./app/api-client";
+import { AuthHelper } from "./app/helpers/auth-helper";
 import type {
   CourseWithChapters,
   CreatedCategory,
@@ -34,7 +33,6 @@ import {
   buildUserData,
   buildTokenRequestData,
 } from "./app/test-data/user-data";
-import { adminTokenFile, isTokenExpired } from "./app/utils";
 
 // Teardown: tries to delete every id, even when one deletion fails,
 // then fails the test if any deletion failed so leftovers are not hidden.
@@ -164,35 +162,14 @@ export const test = base.extend<Fixtures>({
     });
   },
 
-  // The admin token is requested in global setup and stored in a file;
-  // it lives 15 minutes, so when it has expired (e.g. the IDE skipped global
-  // setup) a fresh one is requested and written back to the file.
-  adminToken: async ({ apiClient }, use) => {
-    let adminToken: string | undefined;
-    try {
-      adminToken = JSON.parse(
-        readFileSync(adminTokenFile, "utf-8"),
-      ).access_token;
-    } catch {
-      // missing or unreadable file: request a new token below
-    }
-    if (!adminToken || isTokenExpired(adminToken)) {
-      adminToken = await base.step(
-        "precondition: admin access token is missing or expired, request a new one",
-        async () => {
-          const response = await apiClient.users.getToken(
-            buildTokenRequestData(adminCredentials),
-          );
-          const { access_token } = await response.json();
-          // Write and rename, so parallel workers never read a half-written file.
-          mkdirSync(dirname(adminTokenFile), { recursive: true });
-          const tmpFile = `${adminTokenFile}.${process.pid}.tmp`;
-          writeFileSync(tmpFile, JSON.stringify({ access_token }));
-          renameSync(tmpFile, adminTokenFile);
-          return access_token as string;
-        },
-      );
-    }
+  // One admin token for all tests: AuthHelper caches it in a file and requests
+  // a new one only when there is none for this baseURL or it has expired.
+  adminToken: async ({ apiClient, baseURL }, use) => {
+    const auth = new AuthHelper(apiClient.users, adminCredentials, baseURL);
+    const adminToken = await base.step(
+      "precondition: get admin access token",
+      () => auth.getToken(),
+    );
     await use(adminToken);
   },
 
