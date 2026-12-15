@@ -10,14 +10,14 @@ test.describe("create course", () => {
   test(
     "API-042: admin creating a course with a valid title - should return 201 and a draft course",
     { tag: ["@regression", "@smoke"] },
-    async ({ apiClient, courseIdsToDelete, adminToken }) => {
+    async ({ apiClient, idsToDelete, adminToken }) => {
       const data = buildCourseData();
 
       const response = await test.step("admin creates a course", () =>
         apiClient.courses.createCourse(adminToken, data));
 
       const json = await response.json();
-      courseIdsToDelete.push(json.id);
+      idsToDelete.courses.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);
@@ -56,7 +56,7 @@ test.describe("create course", () => {
     async ({
       apiClient,
       createDraftCourse,
-      courseIdsToDelete,
+      idsToDelete,
       adminToken,
     }) => {
       const firstCourse = await createDraftCourse();
@@ -68,7 +68,7 @@ test.describe("create course", () => {
           }));
 
       const json = await response.json();
-      courseIdsToDelete.push(json.id);
+      idsToDelete.courses.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);

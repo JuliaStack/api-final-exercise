@@ -12,14 +12,14 @@ test.describe("create tag", () => {
   test(
     "API-078: admin creating a tag with a valid name - should return 201 and the created tag",
     { tag: ["@regression", "@smoke"] },
-    async ({ apiClient, tagIdsToDelete, adminToken }) => {
+    async ({ apiClient, idsToDelete, adminToken }) => {
       const data = buildTagData();
 
       const response = await test.step("admin creates a tag", () =>
         apiClient.tags.createTag(adminToken, data));
 
       const json: CreatedTag = await response.json();
-      tagIdsToDelete.push(json.id);
+      idsToDelete.tags.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);

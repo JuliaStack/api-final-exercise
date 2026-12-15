@@ -10,7 +10,7 @@ test.describe("create post", () => {
   test(
     "API-090: admin creating a published post with all fields and a tag - should return 201 and the published post",
     { tag: ["@regression", "@smoke"] },
-    async ({ apiClient, postIdsToDelete, createdTag, adminToken }) => {
+    async ({ apiClient, idsToDelete, createdTag, adminToken }) => {
       const data = buildPostData({
         tagIds: [createdTag.id],
         isPublished: true,
@@ -29,7 +29,7 @@ test.describe("create post", () => {
         apiClient.posts.createPost(adminToken, data));
 
       const json: Post = await response.json();
-      postIdsToDelete.push(json.id);
+      idsToDelete.posts.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);
@@ -63,7 +63,7 @@ test.describe("create post", () => {
   test(
     "API-091: admin creating a post without isPublished - should return 201 and a draft that is not in the public list",
     { tag: "@regression" },
-    async ({ apiClient, postIdsToDelete, adminToken }) => {
+    async ({ apiClient, idsToDelete, adminToken }) => {
       const data = buildPostData({
         excerpt: undefined,
         content: undefined,
@@ -74,7 +74,7 @@ test.describe("create post", () => {
         apiClient.posts.createPost(adminToken, data));
 
       const json: Post = await response.json();
-      postIdsToDelete.push(json.id);
+      idsToDelete.posts.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);
@@ -107,7 +107,7 @@ test.describe("create post", () => {
   test(
     "API-092: admin creating a post with an existing title - should return 201 with a different slug",
     { tag: "@regression" },
-    async ({ apiClient, createPost, postIdsToDelete, adminToken }) => {
+    async ({ apiClient, createPost, idsToDelete, adminToken }) => {
       const firstPost = await createPost({ isPublished: true });
       const data = buildPostData({
         title: firstPost.title,
@@ -119,7 +119,7 @@ test.describe("create post", () => {
           apiClient.posts.createPost(adminToken, data));
 
       const json: Post = await response.json();
-      postIdsToDelete.push(json.id);
+      idsToDelete.posts.push(json.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);

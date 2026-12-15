@@ -20,7 +20,7 @@ test.describe("create learning path", () => {
     { tag: ["@regression", "@smoke"] },
     async ({
       apiClient,
-      videoIdsToDelete,
+      idsToDelete,
       createdCategory,
       adminToken,
     }) => {
@@ -39,7 +39,7 @@ test.describe("create learning path", () => {
 
       const json: LearningPath = await response.json();
       // eslint-disable-next-line playwright/no-conditional-in-test -- push only when the response has a video
-      if (json.video) videoIdsToDelete.push(json.video.id);
+      if (json.video) idsToDelete.videos.push(json.video.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);
@@ -77,7 +77,7 @@ test.describe("create learning path", () => {
   test(
     "API-169: admin creating a learning path with empty video and certificate objects - should return 201 without a video and a certificate",
     { tag: "@regression" },
-    async ({ apiClient, videoIdsToDelete, adminToken }) => {
+    async ({ apiClient, idsToDelete, adminToken }) => {
       const instructor = { name: "Instructor Name" };
       const data = buildLearningPathData({
         description: undefined,
@@ -95,7 +95,7 @@ test.describe("create learning path", () => {
 
       const json: LearningPath = await response.json();
       // eslint-disable-next-line playwright/no-conditional-in-test -- push only when the response has a video
-      if (json.video) videoIdsToDelete.push(json.video.id);
+      if (json.video) idsToDelete.videos.push(json.video.id);
 
       await test.step("status code matches 201", () => {
         expect(response.status()).toBe(201);
@@ -196,7 +196,7 @@ test.describe("create learning path - negative scenarios", () => {
       async ({
         rawApiClient,
         apiClient,
-        videoIdsToDelete,
+        idsToDelete,
         tokenFor,
       }) => {
         const token = await tokenFor(caller);
@@ -210,7 +210,7 @@ test.describe("create learning path - negative scenarios", () => {
 
         const json = await response.json();
         // eslint-disable-next-line playwright/no-conditional-in-test -- push only when the response has a video
-        if (json.video) videoIdsToDelete.push(json.video.id);
+        if (json.video) idsToDelete.videos.push(json.video.id);
 
         await test.step(`status code matches ${status}`, () => {
           expect(response.status()).toBe(status);

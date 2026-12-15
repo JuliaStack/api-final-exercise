@@ -31,16 +31,13 @@ import { buildPromoCodeData } from "./app/test-data/promo-code-data";
 import { buildTagData } from "./app/test-data/tag-data";
 import { adminCredentials } from "./app/test-data/user-data";
 
-// Teardown: tries to delete every id, even when one deletion fails,
+// Teardown: runs every deletion one by one, even when one of them fails,
 // then fails the test if any deletion failed so leftovers are not hidden.
-async function deleteEach(
-  ids: string[],
-  remove: (id: string) => Promise<unknown>,
-) {
+async function runAll(deletions: (() => Promise<unknown>)[]) {
   const errors: unknown[] = [];
-  for (const id of ids) {
+  for (const remove of deletions) {
     try {
-      await remove(id);
+      await remove();
     } catch (error) {
       errors.push(error);
     }
@@ -48,10 +45,15 @@ async function deleteEach(
   if (errors.length) {
     throw new AggregateError(
       errors,
-      `teardown: ${errors.length} of ${ids.length} deletions failed`,
+      `teardown: ${errors.length} of ${deletions.length} deletions failed`,
     );
   }
 }
+
+type IdsToDelete = Record<
+  "posts" | "videos" | "courses" | "tags" | "categories",
+  string[]
+>;
 
 export type Fixtures = {
   // Request context that throws on any non-2xx/3xx response; `apiClient` runs on it.
@@ -69,7 +71,8 @@ export type Fixtures = {
   tokenFor: (caller: Caller) => Promise<string | undefined>;
   adminToken: string;
   // Ids pushed here are deleted as admin in teardown, even if the test fails.
-  courseIdsToDelete: string[];
+  // Learning paths cannot be deleted through the API; promo codes go away with their course.
+  idsToDelete: IdsToDelete;
   // Creates a draft course as admin; every created course is deleted in teardown.
   createDraftCourse: (
     overrides?: Partial<CreateCourseData>,
@@ -86,13 +89,9 @@ export type Fixtures = {
   // Creates a category as admin; every created category is deleted in teardown.
   createCategory: () => Promise<CreatedCategory>;
   createdCategory: CreatedCategory;
-  // Ids pushed here are deleted as admin in teardown, even if the test fails.
-  tagIdsToDelete: string[];
   // Creates a tag as admin; every created tag is deleted in teardown.
   createTag: (overrides?: Partial<CreateTagData>) => Promise<CreatedTag>;
   createdTag: CreatedTag;
-  // Ids pushed here are deleted as admin in teardown, even if the test fails.
-  postIdsToDelete: string[];
   // Creates a post as admin; every created post is deleted in teardown.
   createPost: (overrides?: Partial<CreatePostData>) => Promise<CreatedPost>;
   // Creates a promo code as admin; it goes away with its course (cascade), so there is no teardown.
@@ -100,9 +99,6 @@ export type Fixtures = {
     courseId: string,
     overrides?: Partial<CreatePromoCodeData>,
   ) => Promise<CreatedPromoCode>;
-  // Video ids pushed here are deleted as admin in teardown, even if the test fails.
-  // Learning paths themselves cannot be deleted through the API.
-  videoIdsToDelete: string[];
 };
 
 export const test = base.extend<Fixtures>({
@@ -152,16 +148,30 @@ export const test = base.extend<Fixtures>({
     await use(adminToken);
   },
 
-  courseIdsToDelete: async ({ apiClient, adminToken }, use) => {
-    const ids: string[] = [];
+  idsToDelete: async ({ apiClient, adminToken }, use) => {
+    const ids: IdsToDelete = {
+      posts: [],
+      videos: [],
+      courses: [],
+      tags: [],
+      categories: [],
+    };
     await use(ids);
-    await deleteEach(ids, (id) =>
-      apiClient.courses.deleteCourse(id, adminToken),
-    );
+
+    const { posts, youtubeVideos, courses, tags, categories } = apiClient;
+    await runAll([
+      ...ids.posts.map((id) => () => posts.deletePost(id, adminToken)),
+      ...ids.videos.map((id) => () => youtubeVideos.deleteVideo(id, adminToken)),
+      ...ids.courses.map((id) => () => courses.deleteCourse(id, adminToken)),
+      ...ids.tags.map((id) => () => tags.deleteTag(id, adminToken)),
+      ...ids.categories.map(
+        (id) => () => categories.deleteCategory(id, adminToken),
+      ),
+    ]);
   },
 
   createDraftCourse: async (
-    { apiClient, adminToken, courseIdsToDelete },
+    { apiClient, adminToken, idsToDelete },
     use,
   ) => {
     await use(async (overrides) => {
@@ -171,7 +181,7 @@ export const test = base.extend<Fixtures>({
         () => apiClient.courses.createCourse(adminToken, data),
       );
       const { id, slug } = await response.json();
-      courseIdsToDelete.push(id);
+      idsToDelete.courses.push(id);
       return { id, title: data.title, slug };
     });
   },
@@ -238,8 +248,7 @@ export const test = base.extend<Fixtures>({
     await use(publishableCourse);
   },
 
-  createCategory: async ({ apiClient, adminToken }, use) => {
-    const ids: string[] = [];
+  createCategory: async ({ apiClient, adminToken, idsToDelete }, use) => {
     await use(async () => {
       const response = await base.step(
         "precondition: admin creates a category",
@@ -247,32 +256,23 @@ export const test = base.extend<Fixtures>({
           apiClient.categories.createCategory(adminToken, buildCategoryData()),
       );
       const { id, slug } = await response.json();
-      ids.push(id);
+      idsToDelete.categories.push(id);
       return { id, slug };
     });
-    await deleteEach(ids, (id) =>
-      apiClient.categories.deleteCategory(id, adminToken),
-    );
   },
 
   createdCategory: async ({ createCategory }, use) => {
     await use(await createCategory());
   },
 
-  tagIdsToDelete: async ({ apiClient, adminToken }, use) => {
-    const ids: string[] = [];
-    await use(ids);
-    await deleteEach(ids, (id) => apiClient.tags.deleteTag(id, adminToken));
-  },
-
-  createTag: async ({ apiClient, adminToken, tagIdsToDelete }, use) => {
+  createTag: async ({ apiClient, adminToken, idsToDelete }, use) => {
     await use(async (overrides) => {
       const response = await base.step(
         "precondition: admin creates a tag",
         () => apiClient.tags.createTag(adminToken, buildTagData(overrides)),
       );
       const tag: CreatedTag = await response.json();
-      tagIdsToDelete.push(tag.id);
+      idsToDelete.tags.push(tag.id);
       return tag;
     });
   },
@@ -281,13 +281,7 @@ export const test = base.extend<Fixtures>({
     await use(await createTag());
   },
 
-  postIdsToDelete: async ({ apiClient, adminToken }, use) => {
-    const ids: string[] = [];
-    await use(ids);
-    await deleteEach(ids, (id) => apiClient.posts.deletePost(id, adminToken));
-  },
-
-  createPost: async ({ apiClient, adminToken, postIdsToDelete }, use) => {
+  createPost: async ({ apiClient, adminToken, idsToDelete }, use) => {
     await use(async (overrides) => {
       const data = buildPostData(overrides);
       const response = await base.step(
@@ -295,7 +289,7 @@ export const test = base.extend<Fixtures>({
         () => apiClient.posts.createPost(adminToken, data),
       );
       const { id, slug } = await response.json();
-      postIdsToDelete.push(id);
+      idsToDelete.posts.push(id);
       return { id, title: data.title, slug };
     });
   },
@@ -314,14 +308,6 @@ export const test = base.extend<Fixtures>({
       const { id, code } = await response.json();
       return { id, code };
     });
-  },
-
-  videoIdsToDelete: async ({ apiClient, adminToken }, use) => {
-    const ids: string[] = [];
-    await use(ids);
-    await deleteEach(ids, (id) =>
-      apiClient.youtubeVideos.deleteVideo(id, adminToken),
-    );
   },
 });
 
