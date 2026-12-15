@@ -7,7 +7,7 @@ import type {
   CreatedChapter,
   CreatedCourse,
   CreateCourseData,
-  PublishedCourse,
+  PublishableCourse,
 } from "./app/types/course";
 import type { CreatedPost, CreatePostData } from "./app/types/post";
 import type {
@@ -80,11 +80,12 @@ export type Fixtures = {
   draftCourse: CreatedCourse;
   // A draft course with one published and one draft chapter.
   courseWithChapters: CourseWithChapters;
-  // A draft course with all content fields filled in and one published chapter.
-  publishableCourse: CreatedCourse;
-  // A published course with a known price (`purchasableCoursePrice`), ready to be bought.
-  // It is the same course as `draftCourse` and `courseWithChapters`.
-  publishedCourse: PublishedCourse;
+  // A draft course ready to be published: all content fields are filled in, the price is
+  // known (`purchasableCoursePrice`) and one chapter is published.
+  publishableCourse: PublishableCourse;
+  // `publishableCourse` after publishing, ready to be bought. It is the same course,
+  // so don't request both in one test.
+  publishedCourse: PublishableCourse;
   // Creates a category as admin; every created category is deleted in teardown.
   createCategory: () => Promise<CreatedCategory>;
   createdCategory: CreatedCategory;
@@ -240,35 +241,23 @@ export const test = base.extend<Fixtures>({
         apiClient.courses.updateCourse(
           course.id,
           adminToken,
-          buildUpdateCourseData(),
-        ),
-    );
-    const { id, title, slug } = await response.json();
-
-    await use({ id, title, slug });
-  },
-
-  publishedCourse: async (
-    { apiClient, adminToken, courseWithChapters },
-    use,
-  ) => {
-    const { course } = courseWithChapters;
-    const response = await base.step(
-      "precondition: admin fills in all content fields of the course",
-      () =>
-        apiClient.courses.updateCourse(
-          course.id,
-          adminToken,
           buildUpdateCourseData({ price: purchasableCoursePrice }),
         ),
     );
     const { id, title, slug, imageUrl } = await response.json();
 
+    await use({ id, title, slug, imageUrl, price: purchasableCoursePrice });
+  },
+
+  publishedCourse: async (
+    { apiClient, adminToken, publishableCourse },
+    use,
+  ) => {
     await base.step("precondition: admin publishes the course", () =>
-      apiClient.courses.publishCourse(id, adminToken),
+      apiClient.courses.publishCourse(publishableCourse.id, adminToken),
     );
 
-    await use({ id, title, slug, imageUrl, price: purchasableCoursePrice });
+    await use(publishableCourse);
   },
 
   createCategory: async ({ apiClient, adminToken }, use) => {
