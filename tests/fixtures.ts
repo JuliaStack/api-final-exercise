@@ -1,6 +1,7 @@
 import { test as base, expect, APIRequestContext } from "@playwright/test";
 import { ApiClient } from "./app/api-client";
 import { AuthHelper } from "./app/helpers/auth-helper";
+import { getUserToken, registerNewUser } from "./app/helpers/user-helper";
 import type {
   CourseWithChapters,
   CreatedCategory,
@@ -28,11 +29,7 @@ import {
 import { buildPostData } from "./app/test-data/post-data";
 import { buildPromoCodeData } from "./app/test-data/promo-code-data";
 import { buildTagData } from "./app/test-data/tag-data";
-import {
-  adminCredentials,
-  buildUserData,
-  buildTokenRequestData,
-} from "./app/test-data/user-data";
+import { adminCredentials } from "./app/test-data/user-data";
 
 // Teardown: tries to delete every id, even when one deletion fails,
 // then fails the test if any deletion failed so leftovers are not hidden.
@@ -127,22 +124,11 @@ export const test = base.extend<Fixtures>({
   },
 
   registeredUser: async ({ apiClient }, use) => {
-    const user = buildUserData();
-    const response = await base.step("precondition: register a new user", () =>
-      apiClient.users.registerUser(user),
-    );
-    const { id } = await response.json();
-
-    await use({ ...user, id });
+    await use(await registerNewUser(apiClient.users));
   },
 
   userToken: async ({ apiClient, registeredUser }, use) => {
-    const response = await base.step(
-      "precondition: get user access token",
-      () => apiClient.users.getToken(buildTokenRequestData(registeredUser)),
-    );
-    const { access_token: userToken } = await response.json();
-    await use(userToken);
+    await use(await getUserToken(apiClient.users, registeredUser));
   },
 
   tokenFor: async ({ apiClient }, use) => {
@@ -150,16 +136,8 @@ export const test = base.extend<Fixtures>({
       if (caller === "anonymous") return undefined;
       if (caller === "expiredToken") return expiredToken;
 
-      const user = buildUserData();
-      await base.step("precondition: register a new user", () =>
-        apiClient.users.registerUser(user),
-      );
-      const response = await base.step(
-        "precondition: get user access token",
-        () => apiClient.users.getToken(buildTokenRequestData(user)),
-      );
-      const { access_token } = await response.json();
-      return access_token as string;
+      const user = await registerNewUser(apiClient.users);
+      return getUserToken(apiClient.users, user);
     });
   },
 
