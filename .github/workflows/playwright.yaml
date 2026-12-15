@@ -87,16 +87,9 @@ jobs:
       - name: Seed sample data
         run: npm run db:seed
 
-      # Запускає dev-сервер у фоновому режимі (&), щоб наступні кроки могли робити до нього запити.
-      - name: Start development server
-        run: npm run dev &
-
-      # Чекає, поки сервер почне приймати запити на localhost:3000 (максимум 30 секунд),
-      # щоб не запускати тести до того, як API готове відповідати.
-      - name: Wait for server to be ready
-        run: npx wait-on http://localhost:3000/ --timeout 30000
-
       # Запускає Playwright-тести; кількість воркерів задана в playwright.config.ts (у CI — 2).
+      # Якщо BASE_URL вказує на localhost, Playwright сам запускає dev-сервер, чекає на його
+      # готовність і зупиняє після тестів (webServer у playwright.config.ts).
       - name: Run api tests
         run: npx playwright test
 
